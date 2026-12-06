@@ -149,9 +149,26 @@ Describe 'virtio-win source' {
         Resolve-VfLink 'https://h/x/archive/' 'v-1/' | Should -Be 'https://h/x/archive/v-1/'
         Resolve-VfLink 'https://h/x/archive/' '/y/z.iso' | Should -Be 'https://h/y/z.iso'
     }
-    It 'Resolve-VfDownloadUrl stable and latest' {
+    It 'Get-VfFinalUrl follows to the final URL' {
+        $src = Join-Path $TestDrive 'final.iso'
+        Set-Content $src 'x'
+        $url = ([Uri]$src).AbsoluteUri
+        Get-VfFinalUrl $url | Should -Be $url
+    }
+    It 'Resolve-VfDownloadUrl stable and latest follow the redirect' {
+        Mock -ModuleName VirtIOForge Get-VfFinalUrl { $Url }
         Resolve-VfDownloadUrl 'stable' | Should -Match 'stable-virtio/virtio-win\.iso$'
         Resolve-VfDownloadUrl 'latest' | Should -Match 'latest-virtio/virtio-win\.iso$'
+    }
+    It 'Find-VfVirtioDrive finds the version in a CD drive' {
+        Mock -ModuleName VirtIOForge Get-WmiObject {
+            @([pscustomobject]@{ DeviceID = 'D:'; VolumeName = 'virtio-win-0.1.285' }, [pscustomobject]@{ DeviceID = 'E:'; VolumeName = $null },
+                [pscustomobject]@{ DeviceID = 'F:'; VolumeName = 'virtio-win-0.1.302' })
+        }
+        Mock -ModuleName VirtIOForge Test-VfVirtioRoot { $Path -eq 'F:\' }
+        Find-VfVirtioDrive '0.1.302' | Should -Be 'F:\'
+        Find-VfVirtioDrive '0.1.285' | Should -BeNullOrEmpty
+        Should -Invoke -ModuleName VirtIOForge Get-WmiObject -ParameterFilter { $Filter -eq 'DriveType=5' }
     }
     It 'Resolve-VfDownloadUrl rejects a bad version' { Get-VfTestError { Resolve-VfDownloadUrl 'new' } | Should -BeLike '*Invalid*' }
     It 'Resolve-VfDownloadUrl finds a version in the archive' {
@@ -252,6 +269,7 @@ Describe 'virtio-win source' {
     It 'Open-VfVirtio: download of a version, unknown label' {
         Mock -ModuleName VirtIOForge Enable-VfTls12 { }
         Mock -ModuleName VirtIOForge Resolve-VfDownloadUrl { 'https://h/a/virtio-win-0.1.271.iso' }
+        Mock -ModuleName VirtIOForge Find-VfVirtioDrive { }
         Mock -ModuleName VirtIOForge Save-VfWebFile { Set-Content $Path 'new' }
         Mock -ModuleName VirtIOForge Mount-VfIso { [pscustomobject]@{ Root = $vio; Label = 'CDROM'; ImagePath = $Path } }
         Mock -ModuleName VirtIOForge Dismount-VfIso { }
@@ -260,10 +278,38 @@ Describe 'virtio-win source' {
     It 'Open-VfVirtio: download already named after its version' {
         Mock -ModuleName VirtIOForge Enable-VfTls12 { }
         Mock -ModuleName VirtIOForge Resolve-VfDownloadUrl { 'https://h/a/virtio-win-0.1.271.iso' }
+        Mock -ModuleName VirtIOForge Find-VfVirtioDrive { }
         Mock -ModuleName VirtIOForge Save-VfWebFile { Set-Content $Path 'new' }
         Mock -ModuleName VirtIOForge Mount-VfIso { [pscustomobject]@{ Root = $vio; Label = 'virtio-win-0.1.271'; ImagePath = $Path } }
         Mock -ModuleName VirtIOForge Dismount-VfIso { }
         (Open-VfVirtio -Version '0.1.271').Mounted.ImagePath | Should -Match 'virtio-win-0\.1\.271\.iso$'
+    }
+    It 'Open-VfVirtio: no download of a version in a CD drive' {
+        Mock -ModuleName VirtIOForge Enable-VfTls12 { }
+        Mock -ModuleName VirtIOForge Resolve-VfDownloadUrl { 'https://h/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso' }
+        Mock -ModuleName VirtIOForge Find-VfVirtioDrive { $vio }
+        Mock -ModuleName VirtIOForge Save-VfWebFile { }
+        $o = Open-VfVirtio -Version 'stable'
+        $o.Root | Should -Be $vio
+        $o.Version | Should -Be '0.1.302'
+        $o.Mounted | Should -BeNullOrEmpty
+        Should -Invoke -ModuleName VirtIOForge Save-VfWebFile -Times 0 -Exactly
+        Get-VfTestLog | Should -Match 'virtio-win 0\.1\.302 is in drive .*, no download'
+    }
+    It 'Open-VfVirtio: no download of a version downloaded before' {
+        $dl = Join-Path (Get-VfDataDir) 'download'
+        New-Item -ItemType Directory -Force $dl | Out-Null
+        Set-Content (Join-Path $dl 'virtio-win-0.1.302.iso') 'old'
+        Mock -ModuleName VirtIOForge Enable-VfTls12 { }
+        Mock -ModuleName VirtIOForge Resolve-VfDownloadUrl { 'https://h/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso' }
+        Mock -ModuleName VirtIOForge Find-VfVirtioDrive { }
+        Mock -ModuleName VirtIOForge Save-VfWebFile { }
+        Mock -ModuleName VirtIOForge Mount-VfIso { [pscustomobject]@{ Root = $vio; Label = 'virtio-win-0.1.302'; ImagePath = $Path } }
+        $o = Open-VfVirtio -Version 'latest'
+        $o.Mounted.ImagePath | Should -Be (Join-Path $dl 'virtio-win-0.1.302.iso')
+        Get-Content (Join-Path $dl 'virtio-win-0.1.302.iso') | Should -Be 'old'
+        Should -Invoke -ModuleName VirtIOForge Save-VfWebFile -Times 0 -Exactly
+        Get-VfTestLog | Should -Match 'virtio-win 0\.1\.302 was downloaded before, no download'
     }
     It 'Open-VfVirtio: unknown version' {
         Mock -ModuleName VirtIOForge Enable-VfTls12 { }
