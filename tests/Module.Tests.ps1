@@ -643,10 +643,13 @@ Describe 'Update-VfWinRE' {
         Update-VfWinRE $dirs
         Should -Invoke -ModuleName VirtIOForge Invoke-VfNative -Times 0 -Exactly
     }
-    It 'stops when reagentc /disable fails' {
+    It 'warns and skips WinRE when reagentc /disable fails' {
         Mock -ModuleName VirtIOForge Get-VfReAgentState { $true }
-        Mock -ModuleName VirtIOForge Invoke-VfNative { [pscustomobject]@{ ExitCode = 2; Output = @() } }
-        Get-VfTestError { Update-VfWinRE $dirs } | Should -BeLike '*reagentc /disable*'
+        Mock -ModuleName VirtIOForge Invoke-VfNative { [pscustomobject]@{ ExitCode = 2; Output = @('REAGENTC.EXE: no WinRE', '') } }
+        Get-VfTestError { Update-VfWinRE $dirs } | Should -BeNullOrEmpty
+        Get-VfTestLog | Should -Match 'WARNING: reagentc /disable failed \(2\), WinRE not updated\. REAGENTC\.EXE: no WinRE'
+        Should -Invoke -ModuleName VirtIOForge Get-VfDismError -Times 0 -Exactly
+        Should -Invoke -ModuleName VirtIOForge Invoke-VfNative -Times 1 -Exactly
     }
     It 'skips a missing image and enables WinRE again' {
         Mock -ModuleName VirtIOForge Get-VfReAgentState { $true }

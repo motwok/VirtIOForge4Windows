@@ -712,7 +712,11 @@ function Update-VfWinRE {
     if ($null -eq $enabled) { Write-VfLog 'No WinRE configured, skipped.'; return }
     if ($enabled) {
         $r = Invoke-VfNative 'reagentc.exe' @('/disable')
-        if ($r.ExitCode -ne 0) { throw "reagentc /disable failed ($($r.ExitCode))." }
+        # for example a WinRE location that no longer exists: the drivers stay installed
+        if ($r.ExitCode -ne 0) {
+            Write-VfLog "WARNING: reagentc /disable failed ($($r.ExitCode)), WinRE not updated. $(@($r.Output | Where-Object { $_ }) -join ' ')"
+            return
+        }
     }
     # error as text, so that no exception is in flight while reagentc runs
     $err = $null
