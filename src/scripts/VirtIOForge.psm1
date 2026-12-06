@@ -176,6 +176,15 @@ function Save-VfWebFile {
     Move-Item -LiteralPath $tmp -Destination $Path
 }
 
+function Get-VfFinalUrl {
+    # stable-virtio and latest-virtio redirect to the ISO of their version in archive-virtio
+    param([Parameter(Mandatory = $true)][string]$Url)
+    $r = [Net.WebRequest]::Create($Url)
+    $r.Method = 'HEAD'
+    $resp = $r.GetResponse()
+    try { $resp.ResponseUri.AbsoluteUri } finally { $resp.Close() }
+}
+
 function Get-VfLinks {
     param([string]$Html)
     $r = @()
@@ -185,7 +194,7 @@ function Get-VfLinks {
 
 function Resolve-VfDownloadUrl {
     param([Parameter(Mandatory = $true)][string]$Version)
-    if ($Version -eq 'stable' -or $Version -eq 'latest') { return '{0}{1}-virtio/virtio-win.iso' -f $script:BaseUrl, $Version }
+    if ($Version -eq 'stable' -or $Version -eq 'latest') { return Get-VfFinalUrl ('{0}{1}-virtio/virtio-win.iso' -f $script:BaseUrl, $Version) }
     if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid virtio-win version: $Version (stable, latest or for example 0.1.271)." }
     $archive = $script:BaseUrl + 'archive-virtio/'
     $esc = [regex]::Escape($Version)
@@ -216,6 +225,53 @@ function Find-VfIsoInFolder {
     ($all | Sort-Object { [version](Get-VfVersionFromText $_.Name) } | Select-Object -Last 1).FullName
 }
 
+function Find-VfVirtioDrive {
+    # CD drives, mounted ISOs included
+    param([Parameter(Mandatory = $true)][string]$Version)
+    foreach ($d in @(Get-WmiObject Win32_LogicalDisk -Filter 'DriveType=5')) {
+        $root = '{0}\' -f $d.DeviceID
+        if ((Get-VfVersionFromText $d.VolumeName) -eq $Version -and (Test-VfVirtioRoot $root)) { return $root }
+    }
+    $null
+}
+
+function Save-VfVirtioIso {
+    # $Want: the version of $Url, if known; an ISO of that version downloaded before is kept
+    param([Parameter(Mandatory = $true)][string]$Url, [string]$Version, [string]$Want)
+    $dl = Join-Path (Get-VfDataDir) 'download'
+    if (-not (Test-Path -LiteralPath $dl)) { New-Item -ItemType Directory -Force -Path $dl | Out-Null }
+    if ($Want) {
+        $iso = Join-Path $dl "virtio-win-$Want.iso"
+        if (Test-Path -LiteralPath $iso) { Write-VfLog "virtio-win $Want was downloaded before, no download"; return $iso }
+        Write-VfLog "Downloading $Url"
+        Save-VfWebFile $Url $iso
+        return $iso
+    }
+    $name = $Url.Split('/')[-1]
+    if ($name -eq 'virtio-win.iso') { $name = "virtio-win-$Version.iso" }
+    $iso = Join-Path $dl $name
+    Write-VfLog "Downloading $Url"
+    Save-VfWebFile $Url $iso
+    # the version is not in the URL: name the file after the volume label
+    $m = Mount-VfIso $iso
+    $v = Get-VfVersionFromText $m.Label
+    Dismount-VfIso $m
+    if ($v) {
+        $final = Join-Path $dl "virtio-win-$v.iso"
+        if ($final -ne $iso) {
+            try {
+                if (Test-Path -LiteralPath $final) { Remove-Item -LiteralPath $final -Force -ErrorAction Stop }
+                Move-Item -LiteralPath $iso -Destination $final -ErrorAction Stop
+                $iso = $final
+            } catch {
+                # the older file can still be mounted
+                Write-VfLog "  kept $(Split-Path $iso -Leaf): $(Split-Path $final -Leaf) is in use"
+            }
+        }
+    }
+    $iso
+}
+
 function Open-VfVirtio {
     # -Path: ISO file, folder with virtio-win-<version>.iso files, or the root of a virtio-win
     # drive/folder. Without -Path the ISO is downloaded (-Version stable, latest or 0.1.xxx).
@@ -231,30 +287,10 @@ function Open-VfVirtio {
     } else {
         Enable-VfTls12
         $url = Resolve-VfDownloadUrl $Version
-        $dl = Join-Path (Get-VfDataDir) 'download'
-        if (-not (Test-Path -LiteralPath $dl)) { New-Item -ItemType Directory -Force -Path $dl | Out-Null }
-        $name = $url.Split('/')[-1]
-        if ($name -eq 'virtio-win.iso') { $name = "virtio-win-$Version.iso" }
-        $iso = Join-Path $dl $name
-        Write-VfLog "Downloading $url"
-        Save-VfWebFile $url $iso
-        # stable and latest are called virtio-win.iso: name the file after its version
-        $m = Mount-VfIso $iso
-        $v = Get-VfVersionFromText $m.Label
-        Dismount-VfIso $m
-        if ($v) {
-            $final = Join-Path $dl "virtio-win-$v.iso"
-            if ($final -ne $iso) {
-                try {
-                    if (Test-Path -LiteralPath $final) { Remove-Item -LiteralPath $final -Force -ErrorAction Stop }
-                    Move-Item -LiteralPath $iso -Destination $final -ErrorAction Stop
-                    $iso = $final
-                } catch {
-                    # the older file can still be mounted
-                    Write-VfLog "  kept $(Split-Path $iso -Leaf): $(Split-Path $final -Leaf) is in use"
-                }
-            }
-        }
+        $want = Get-VfVersionFromText $url
+        if ($want) { $root = Find-VfVirtioDrive $want }
+        if ($root) { $label = "virtio-win-$want"; Write-VfLog "virtio-win $want is in drive $root, no download" }
+        else { $iso = Save-VfVirtioIso $url $Version $want }
     }
     $mounted = $null
     if ($iso) {
