@@ -72,6 +72,8 @@ All scripts take the same two parameters:
 | `-VirtioVersion` | `stable` (default), `latest` or a version such as `0.1.271`: what to download without `-VirtioPath`, or which ISO to take from a folder |
 
 The version is read from the volume label of the ISO. Downloads go to `%ProgramData%\VirtIOForge\download`.
+Without `-VirtioPath` the scripts download only if the requested version is neither in a CD drive (a
+mounted ISO counts) nor downloaded before; `stable` and `latest` are resolved to their version first.
 
 ## Prepare a Windows ISO
 
