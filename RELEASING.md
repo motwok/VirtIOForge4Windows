@@ -46,7 +46,7 @@ flowchart LR
 2. The Build workflow runs lint and tests and builds the package.
 3. The **package check** verifies that the ZIP contains every product script, no repo-only script and
    no binary (no `.sys`, `.cat`, `.inf`, `.cab`, images, installers or executables). If any check
-   fails, there is no release.
+   fails, there is no release and GitHub notifies the maintainer.
 4. On success the release `vX.Y.Z` is published with notes generated from the merged pull requests and
    the asset `VirtIOForge-X.Y.Z-scripts.zip` is attached. Tag, release and asset always belong to the
    same commit.
