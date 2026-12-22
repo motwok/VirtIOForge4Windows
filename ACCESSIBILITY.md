@@ -35,9 +35,16 @@ promised time for a fix.
 
 ## Tested environments
 
-No test with a screen reader, a braille display or keyboard-only use has been done so far, and no
-conformance with a standard such as WCAG is claimed. Reports about what works and what does not are
-welcome.
+Tested on 2026-12-22 with the screen reader NVDA 2026.3.3 on Windows 11, using the text it speaks and
+sends to a braille display:
+
+- `Get-Help` for `Install-VirtIO.ps1` in a console window: read out completely.
+- Warning and question of `-AllowTestSigned`: read out completely, the question also appears in
+  braille.
+
+A complete run of the scripts was not tested. No other screen reader and no physical braille display has
+been tested, and no conformance with a standard such as WCAG is claimed. Reports about what works and what
+does not are welcome.
 
 ## Contributing
 
