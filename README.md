@@ -7,12 +7,12 @@
 
 [![Build](https://github.com/motwok/VirtIOForge4Windows/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/motwok/VirtIOForge4Windows/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/motwok/VirtIOForge4Windows)](https://github.com/motwok/VirtIOForge4Windows/releases/latest)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Server%20Core-blue)
-![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)
-![PowerShell](https://img.shields.io/badge/PowerShell-2.0%20%7C%205.1-blue)
-![Hypervisor](https://img.shields.io/badge/hypervisor-KVM%20%7C%20QEMU%20%7C%20libvirt-blueviolet)
+![Platform: Windows, Server Core](https://img.shields.io/badge/platform-Windows%20%7C%20Server%20Core-blue)
+![Coverage: 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)
+![PowerShell: 2.0, 5.1](https://img.shields.io/badge/PowerShell-2.0%20%7C%205.1-blue)
+![Hypervisor: KVM, QEMU, libvirt](https://img.shields.io/badge/hypervisor-KVM%20%7C%20QEMU%20%7C%20libvirt-blueviolet)
 [![License](https://img.shields.io/github/license/motwok/VirtIOForge4Windows)](LICENSE)
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/motwok)
+[![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Me-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/motwok)
 
 PowerShell scripts that prepare Windows for KVM/QEMU/libvirt with the
 [virtio-win](https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/) drivers and guest tools:
